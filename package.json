@@ -1,0 +1,19 @@
+{
+  "name": "woave",
+  "version": "2.0.0",
+  "description": "Woave - WhatsApp tipli real vaxtli sohbet",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5",
+    "mongoose": "^8.4.0",
+    "nodemailer": "^6.9.13",
+    "dotenv": "^16.4.5"
+  }
+}
