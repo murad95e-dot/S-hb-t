@@ -187,6 +187,26 @@ app.post('/api/rooms/:id/join', async (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/rooms/join-by-name', async (req, res) => {
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+
+    const rawName = (req.body.name || '').trim().slice(0, 40);
+    if (!rawName) return res.status(400).json({ error: 'Otagin adini yaz' });
+
+    const escaped = rawName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const room = await Room.findOne({ name: new RegExp('^' + escaped + '$', 'i') });
+    if (!room) return res.status(404).json({ error: 'Bu adda otaq tapilmadi' });
+
+    await Room.findByIdAndUpdate(room._id, { $addToSet: { members: user.email } });
+    res.json({ ok: true, room: { id: room._id, name: room.name, isGroup: room.isGroup } });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Otaga girmek mumkun olmadi' });
+  }
+});
+
 // ---------------- MESAJLAR ----------------
 app.get('/api/messages/:roomId', async (req, res) => {
   const user = await authUser(req);
@@ -219,6 +239,7 @@ io.on('connection', (socket) => {
   socket.on('chat message', async (data) => {
     try {
       const { roomId, type, content, fileName } = data || {};
+      if (roomId) socket.join('room:' + roomId);
       if (!roomId || !content) return;
       if (typeof content !== 'string' || !mongoose.isValidObjectId(roomId)) return;
       const room = await Room.findById(roomId);
