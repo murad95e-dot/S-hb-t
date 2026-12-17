@@ -18,7 +18,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const User = mongoose.model('User', new mongoose.Schema({
   email: { type: String, unique: true, required: true },
   name: String,
-  color: { type: String, default: '#25D366' },
+  color: { type: String, default: '#00a884' },
   code: String,
   codeExpires: Number,
   token: String,
@@ -26,7 +26,7 @@ const User = mongoose.model('User', new mongoose.Schema({
 }));
 
 const Room = mongoose.model('Room', new mongoose.Schema({
-  name: String,
+  name: { type: String, required: true },
   isGroup: { type: Boolean, default: true },
   members: [String],
   createdBy: String,
@@ -34,7 +34,7 @@ const Room = mongoose.model('Room', new mongoose.Schema({
 }));
 
 const Message = mongoose.model('Message', new mongoose.Schema({
-  roomId: String,
+  roomId: { type: String, required: true, index: true },
   userEmail: String,
   userName: String,
   color: String,
@@ -53,19 +53,33 @@ async function authUser(req) {
   return await User.findOne({ token });
 }
 
+function formatMessage(msg) {
+  return {
+    id: String(msg._id),
+    roomId: String(msg.roomId),
+    user: msg.userName,
+    email: msg.userEmail,
+    color: msg.color,
+    type: msg.type,
+    content: msg.content,
+    fileName: msg.fileName,
+    time: msg.time
+  };
+}
+
 app.get('/api/media/:id', async (req, res) => {
   try {
     const user = await authUser(req);
     if (!user || !mongoose.isValidObjectId(req.params.id)) return res.sendStatus(404);
     const msg = await Message.findOne({ content: '/api/media/' + req.params.id });
-    const room = msg && await Room.findById(msg.roomId);
-    if (!room || (room.name !== 'Woave Community' && !room.members.includes(user.email))) return res.sendStatus(404);
+    const room = msg && mongoose.isValidObjectId(msg.roomId) && await Room.findById(msg.roomId);
+    if (!room) return res.sendStatus(404);
     const id = new mongoose.Types.ObjectId(req.params.id);
     const bucket = mediaBucket();
     const file = await bucket.find({ _id: id }).next();
     if (!file) return res.sendStatus(404);
     res.set({
-      'Content-Type': file.metadata.mime,
+      'Content-Type': file.metadata?.mime || 'application/octet-stream',
       'Content-Length': String(file.length),
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store'
@@ -95,7 +109,7 @@ function genToken() {
 }
 
 function publicUser(u) {
-  return { email: u.email, name: u.name, color: u.color };
+  return { email: u.email, name: u.name || u.email.split('@')[0], color: u.color || '#00a884' };
 }
 
 // ---------------- AUTH ----------------
@@ -151,40 +165,62 @@ app.post('/api/verify-code', async (req, res) => {
 });
 
 app.post('/api/profile', async (req, res) => {
-  const user = await authUser(req);
-  if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
-  if (req.body.name) user.name = String(req.body.name).slice(0, 30);
-  if (req.body.color) user.color = req.body.color;
-  await user.save();
-  res.json({ ok: true, user: publicUser(user) });
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+    if (typeof req.body.name === 'string' && req.body.name.trim()) {
+      user.name = req.body.name.trim().slice(0, 30);
+    }
+    if (typeof req.body.color === 'string' && req.body.color.trim()) {
+      user.color = req.body.color.trim();
+    }
+    await user.save();
+    res.json({ ok: true, user: publicUser(user) });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Profil yenilenmedi' });
+  }
 });
 
 // ---------------- ROOMS ----------------
 app.get('/api/rooms', async (req, res) => {
-  const user = await authUser(req);
-  if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
-  let rooms = await Room.find({ $or: [{ isGroup: true, members: { $size: 0 } }, { members: user.email }] });
-  if (!rooms.find(r => r.name === 'Woave Community')) {
-    const general = await Room.create({ name: 'Woave Community', isGroup: true, members: [] });
-    rooms.unshift(general);
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+    let rooms = await Room.find({
+      $or: [{ name: 'Woave Community' }, { isGroup: true, members: {$size: 0 } }, { members: user.email }]
+    }).sort({ createdAt: -1 });
+
+    if (!rooms.find(r => r.name === 'Woave Community')) {
+      const general = await Room.create({ name: 'Woave Community', isGroup: true, members: [] });
+      rooms.unshift(general);
+    }
+    res.json(rooms.map(r => ({ id: String(r._id), name: r.name, isGroup: r.isGroup })));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Otaqlar yuklenmedi' });
   }
-  res.json(rooms.map(r => ({ id: r._id, name: r.name, isGroup: r.isGroup })));
 });
 
 app.post('/api/rooms', async (req, res) => {
-  const user = await authUser(req);
-  if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
-  const name = (req.body.name || '').trim().slice(0, 40);
-  if (!name) return res.status(400).json({ error: 'Ad yaz' });
-  const room = await Room.create({ name, isGroup: true, members: [user.email], createdBy: user.email });
-  res.json({ ok: true, room: { id: room._id, name: room.name, isGroup: true } });
-});
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+    const name = (req.body.name || '').trim().slice(0, 40);
+    if (!name) return res.status(400).json({ error: 'Ad yaz' });
 
-app.post('/api/rooms/:id/join', async (req, res) => {
-  const user = await authUser(req);
-  if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
-  await Room.findByIdAndUpdate(req.params.id, { $addToSet: { members: user.email } });
-  res.json({ ok: true });
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let room = await Room.findOne({ name: new RegExp('^' + escaped + '$', 'i') });
+    if (room) {
+      await Room.findByIdAndUpdate(room._id, { $addToSet: { members: user.email } });
+    } else {
+      room = await Room.create({ name, isGroup: true, members: [user.email], createdBy: user.email });
+    }
+    res.json({ ok: true, room: { id: String(room._id), name: room.name, isGroup: true } });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Otaq yaradila bilmedi' });
+  }
 });
 
 app.post('/api/rooms/join-by-name', async (req, res) => {
@@ -200,27 +236,95 @@ app.post('/api/rooms/join-by-name', async (req, res) => {
     if (!room) return res.status(404).json({ error: 'Bu adda otaq tapilmadi' });
 
     await Room.findByIdAndUpdate(room._id, { $addToSet: { members: user.email } });
-    res.json({ ok: true, room: { id: room._id, name: room.name, isGroup: room.isGroup } });
+    res.json({ ok: true, room: { id: String(room._id), name: room.name, isGroup: room.isGroup } });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: 'Otaga girmek mumkun olmadi' });
   }
 });
 
+app.post('/api/rooms/:id/join', async (req, res) => {
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Yanlis otaq' });
+    await Room.findByIdAndUpdate(req.params.id, { $addToSet: { members: user.email } });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Xeta' });
+  }
+});
+
 // ---------------- MESAJLAR ----------------
+async function saveAndBroadcastMessage({ roomId, user, type, content, fileName }) {
+  if (!roomId || !content || !mongoose.isValidObjectId(roomId)) return null;
+  const room = await Room.findById(roomId);
+  if (!room) return null;
+
+  await Room.findByIdAndUpdate(room._id, { $addToSet: { members: user.email } });
+
+  let stored = String(content).slice(0, 10000);
+  if (['image', 'audio', 'video', 'file'].includes(type)) {
+    const split = stored.indexOf(',');
+    if (split < 0 || !/^data:[^,]*;base64$/.test(stored.slice(0, split)) || stored.length > Math.ceil(mediaLimit / 3) * 4 + 1024) {
+      return null;
+    }
+    const bytes = Buffer.from(stored.slice(split + 1), 'base64');
+    if (!bytes.length || bytes.length > mediaLimit) return null;
+    const requested = stored.slice(5, split - 7).split(';')[0];
+    const mime = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|quicktime)|audio\/(webm|ogg|mp4|mpeg|wav))$/.test(requested)
+      ? requested
+      : 'application/octet-stream';
+    const upload = mediaBucket().openUploadStream('attachment', { metadata: { mime } });
+    await new Promise((ok, fail) => upload.once('finish', ok).once('error', fail).end(bytes));
+    stored = '/api/media/' + upload.id;
+  }
+
+  const msg = await Message.create({
+    roomId: String(room._id),
+    userEmail: user.email,
+    userName: user.name || user.email.split('@')[0],
+    color: user.color || '#00a884',
+    type: type || 'text',
+    content: stored,
+    fileName: typeof fileName === 'string' ? fileName.slice(0, 200) : undefined
+  });
+
+  const formatted = formatMessage(msg);
+  io.to('room:' + String(room._id)).emit('chat message', formatted);
+  return formatted;
+}
+
 app.get('/api/messages/:roomId', async (req, res) => {
-  const user = await authUser(req);
-  if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
-  const msgs = await Message.find({ roomId: req.params.roomId }).sort({ time: 1 }).limit(200);
-  res.json(msgs.map(m => ({
-    id: m._id, user: m.userName, email: m.userEmail, color: m.color,
-    type: m.type, content: m.content, fileName: m.fileName, time: m.time
-  })));
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+    const msgs = await Message.find({ roomId: String(req.params.roomId) }).sort({ time: 1 }).limit(200);
+    res.json(msgs.map(formatMessage));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Mesajlar yuklenmedi' });
+  }
+});
+
+app.post('/api/messages', async (req, res) => {
+  try {
+    const user = await authUser(req);
+    if (!user) return res.status(401).json({ error: 'Giris lazimdir' });
+    const { roomId, type, content, fileName } = req.body || {};
+    const saved = await saveAndBroadcastMessage({ roomId, user, type, content, fileName });
+    if (!saved) return res.status(400).json({ error: 'Mesaj gonderile bilmedi' });
+    res.json({ ok: true, message: saved });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Mesaj gonderile bilmedi' });
+  }
 });
 
 // ---------------- SOCKET ----------------
 io.use(async (socket, next) => {
-  const token = socket.handshake.auth.token;
+  const token = socket.handshake.auth?.token;
   if (!token) return next(new Error('no auth'));
   const user = await User.findOne({ token });
   if (!user) return next(new Error('bad token'));
@@ -232,58 +336,31 @@ io.on('connection', (socket) => {
   const u = socket.user;
 
   socket.on('joinRoom', async (roomId) => {
-    socket.join('room:' + roomId);
-    await Room.findByIdAndUpdate(roomId, { $addToSet: { members: u.email } }).catch(() => {});
+    if (!roomId) return;
+    socket.join('room:' + String(roomId));
+    if (mongoose.isValidObjectId(roomId)) {
+      await Room.findByIdAndUpdate(roomId, { $addToSet: { members: u.email } }).catch(() => {});
+    }
   });
 
   socket.on('chat message', async (data) => {
     try {
       const { roomId, type, content, fileName } = data || {};
-      if (roomId) socket.join('room:' + roomId);
-      if (!roomId || !content) return;
-      if (typeof content !== 'string' || !mongoose.isValidObjectId(roomId)) return;
-      const room = await Room.findById(roomId);
-      if (!room || (room.name !== 'Woave Community' && !room.members.includes(u.email))) return;
-      let stored = content.slice(0, 10000);
-      if (['image', 'audio', 'video', 'file'].includes(type)) {
-        const split = content.indexOf(',');
-        if (split < 0 || !/^data:[^,]*;base64$/.test(content.slice(0, split)) || content.length > Math.ceil(mediaLimit / 3) * 4 + 1024) return;
-        const bytes = Buffer.from(content.slice(split + 1), 'base64');
-        if (!bytes.length || bytes.length > mediaLimit) return;
-        const requested = content.slice(5, split - 7).split(';')[0];
-        const mime = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|quicktime)|audio\/(webm|ogg|mp4|mpeg|wav))$/.test(requested) ? requested : 'application/octet-stream';
-        const upload = mediaBucket().openUploadStream('attachment', { metadata: { mime } });
-        await new Promise((ok, fail) => upload.once('finish', ok).once('error', fail).end(bytes));
-        stored = '/api/media/' + upload.id;
-      }
-      const msg = await Message.create({
-        roomId, userEmail: u.email, userName: u.name, color: u.color,
-        type: type || 'text', content: stored, fileName: typeof fileName === 'string' ? fileName.slice(0, 200) : undefined
-      });
-      io.to('room:' + roomId).emit('chat message', {
-        id: msg._id, roomId, user: u.name, email: u.email, color: u.color,
-        type: msg.type, content: msg.content, fileName: msg.fileName, time: msg.time
-      });
+      if (roomId) socket.join('room:' + String(roomId));
+      await saveAndBroadcastMessage({ roomId, user: u, type, content, fileName });
     } catch (e) {
-      console.error('Mesaj saxlanmadı:', e.message);
+      console.error('Mesaj saxlanmadi:', e.message);
     }
   });
 
-  socket.on('call signal', async (d) => {
-    try {
-      if (!d || !mongoose.isValidObjectId(d.room) || !['offer', 'answer', 'ice', 'end'].includes(d.kind)) return;
-      const room = await Room.findById(d.room);
-      if (!room || (room.name !== 'Woave Community' && !room.members.includes(u.email))) return;
-      const signal = { room: d.room, kind: d.kind, from: socket.id, video: d.video === true, payload: d.payload };
-      if (d.kind === 'offer') socket.to('room:' + d.room).emit('call signal', signal);
-      else if (typeof d.to === 'string') {
-        const peer = io.sockets.sockets.get(d.to);
-        if (peer?.rooms.has('room:' + d.room)) peer.emit('call signal', signal);
-      }
-    } catch (_) {}
+  socket.on('typing', (roomId) => {
+    if (!roomId) return;
+    socket.to('room:' + String(roomId)).emit('typing', { user: u.name || u.email, roomId: String(roomId) });
   });
+});
 
-  socket.on('typing', (roomId) => socket.to('room:' + roomId).emit('typing', { user: u.name, roomId }));
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 // ---------------- START ----------------
