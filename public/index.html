@@ -1,30 +1,101 @@
-// Kod iste -> sistem ozu kod yaratsin ve qaytarsin
-app.post('/api/request-code', async (req, res) => {
-  try {
-    const email = (req.body.email || '').trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-      return res.status(400).json({ error: 'Duzgun email yaz' });
-
-    const code = genCode();
-    const expires = Date.now() + 10 * 60 * 1000; // 10 deqiqe
-    await User.findOneAndUpdate(
-      { email },
-      { email, code, codeExpires: expires },
-      { upsert: true, new: true }
-    );
-
-    if (transporter) {
-      transporter.sendMail({
-        from: '"Woave" <' + process.env.EMAIL_USER + '>',
-        to: email,
-        subject: 'Woave giris kodu',
-        html: '<h2>Woave</h2><p>Giris kodun: <b style="font-size:22px">' + code + '</b></p><p>Kod 10 deqiqe etibarlidir.</p>'
-      }).catch(() => {});
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Woave — Söhbət</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg-app: #0b141a;
+      --bg-panel: #111b21;
+      --bg-header: #202c33;
+      --bg-input: #2a3942;
+      --bg-chat: #0b141a;
+      --msg-in: #202c33;
+      --msg-out: #005c4b;
+      --accent: #00a884;
+      --accent-hover: #06cf9c;
+      --text: #e9edef;
+      --muted: #8696a0;
+      --border: rgba(134, 150, 160, 0.16);
     }
 
-    res.json({ ok: true, code, devCode: code });
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: 'Kod yaradila bilmedi' });
-  }
-});
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background: var(--bg-app);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    /* AUTH SCREEN */
+    #auth-screen {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #132833 0%, #0b141a 70%);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px 22px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), #02735c);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 20px;
+      color: #fff;
+    }
+
+    .brand-title {
+      font-size: 21px;
+      font-weight: 700;
+    }
+
+    .brand-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      margin-top: 12px;
+    }
+
+    .input-dark
