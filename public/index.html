@@ -7,95 +7,525 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
-      --bg-app: #0b141a;
-      --bg-panel: #111b21;
-      --bg-header: #202c33;
-      --bg-input: #2a3942;
-      --bg-chat: #0b141a;
-      --msg-in: #202c33;
-      --msg-out: #005c4b;
-      --accent: #00a884;
-      --accent-hover: #06cf9c;
-      --text: #e9edef;
-      --muted: #8696a0;
-      --border: rgba(134, 150, 160, 0.16);
+      --bg-app: #0b141a; --bg-panel: #111b21; --bg-header: #202c33;
+      --bg-input: #2a3942; --msg-in: #202c33; --msg-out: #005c4b;
+      --accent: #00a884; --text: #e9edef; --muted: #8696a0;
+      --border: rgba(134,150,160,0.16);
     }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      width: 100%;
-      background: var(--bg-app);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      overflow: hidden;
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: var(--bg-app); color: var(--text);
+      font-family: Arial, sans-serif; overflow: hidden;
     }
-
-    button, input {
-      font-family: inherit;
-    }
-
-    /* AUTH SCREEN */
+    button, input { font-family: inherit; }
     #auth-screen {
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background: radial-gradient(circle at top, #132833 0%, #0b141a 70%);
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      padding: 20px; background: radial-gradient(circle at top, #132833 0%, #0b141a 70%);
     }
-
     .auth-card {
-      width: 100%;
-      max-width: 390px;
-      background: var(--bg-panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 26px 22px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+      width: 100%; max-width: 390px; background: var(--bg-panel);
+      border: 1px solid var(--border); border-radius: 18px; padding: 24px 20px;
     }
-
-    .brand-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-
+    .brand-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
     .brand-logo {
-      width: 44px;
-      height: 44px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, var(--accent), #02735c);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 20px;
-      color: #fff;
+      width: 42px; height: 42px; border-radius: 12px; background: var(--accent);
+      display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #06211a;
+    }
+    .brand-title { font-size: 20px; font-weight: 700; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .field-label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+    .input-dark {
+      width: 100%; padding: 11px 13px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg-input); color: var(--text); font-size: 15px;
+    }
+    .btn-primary {
+      width: 100%; margin-top: 14px; padding: 11px 14px; border: none; border-radius: 10px;
+      background: var(--accent); color: #06211a; font-weight: 700; font-size: 15px; cursor: pointer;
+    }
+    .btn-ghost {
+      background: transparent; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 10px; padding: 7px 11px; cursor: pointer; font-size: 13px;
+    }
+    .dev-box {
+      margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+      background: rgba(0,168,132,0.15); color: #7ef9dc; font-size: 13px; display: none;
+    }
+    .err-box { margin-top: 8px; font-size: 13px; color: #ff6b6b; min-height: 16px; }
+    #app-screen { display: none; height: 100%; width: 100%; position: relative; }
+    .layout { display: flex; height: 100%; width: 100%; }
+    .sidebar {
+      width: 100%; max-width: 360px; background: var(--bg-panel);
+      border-right: 1px solid var(--border); display: flex; flex-direction: column; height: 100%;
+    }
+    .top-bar {
+      height: 58px; background: var(--bg-header); padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); gap: 8px;
+    }
+    .me-chip { display: flex; align-items: center; gap: 10px; cursor: pointer; min-width: 0; }
+    .avatar {
+      width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+      font-weight: 700; color: #071318; flex-shrink: 0;
+    }
+    .me-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .new-room-bar { padding: 10px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); }
+    .new-room-bar input {
+      flex: 1; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-input); color: var(--text); font-size: 13.5px;
+    }
+    .new-room-bar button {
+      padding: 8px 12px; border-radius: 10px; border: none;
+      background: var(--accent); color: #06211a; font-weight: 700; cursor: pointer;
+    }
+    .room-list { flex: 1; overflow-y: auto; }
+    .room-item {
+      padding: 12px 14px; display: flex; align-items: center; gap: 12px;
+      cursor: pointer; border-bottom: 1px solid rgba(134,150,160,0.08);
+    }
+    .room-item.active, .room-item:hover { background: var(--bg-header); }
+    .room-badge {
+      width: 40px; height: 40px; border-radius: 50%; background: var(--bg-input);
+      display: grid; place-items: center; font-weight: 700; color: var(--accent); flex-shrink: 0;
+    }
+    .room-title { font-size: 15px; font-weight: 600; }
+    .room-sub { font-size: 12px; color: var(--muted); }
+    .chat-pane { flex: 1; display: flex; flex-direction: column; height: 100%; background: var(--bg-app); }
+    .chat-room-name { font-size: 15px; font-weight: 600; }
+    .chat-status { font-size: 12px; color: var(--accent); min-height: 14px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: transparent; color: var(--text); font-size: 17px; cursor: pointer;
+    }
+    #messages {
+      flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .bubble { max-width: 80%; padding: 8px 11px 6px; border-radius: 12px; word-break: break-word; }
+    .bubble.in { align-self: flex-start; background: var(--msg-in); }
+    .bubble.out { align-self: flex-end; background: var(--msg-out); }
+    .sender { font-size: 12px; font-weight: 700; margin-bottom: 2px; }
+    .msg-text { font-size: 14.5px; white-space: pre-wrap; }
+    .msg-media-img { max-width: 240px; max-height: 260px; border-radius: 8px; display: block; margin-top: 4px; }
+    .msg-media-video, .msg-media-audio { max-width: 240px; margin-top: 4px; }
+    .msg-file-link { color: #7ef9dc; font-size: 13px; display: inline-block; margin-top: 4px; }
+    .msg-meta { text-align: right; font-size: 10.5px; color: rgba(233,237,239,0.68); margin-top: 3px; }
+    .composer {
+      padding: 8px 10px; background: var(--bg-header); border-top: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px;
+    }
+    #msg-input {
+      flex: 1; padding: 10px 14px; border-radius: 20px; border: none;
+      background: var(--bg-input); color: var(--text); font-size: 15px;
+    }
+    #send-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: none;
+      background: var(--accent); color: #06211a; font-size: 18px; font-weight: 700; cursor: pointer;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.68); display: none;
+      align-items: center; justify-content: center; padding: 18px; z-index: 40;
+    }
+    .modal-card {
+      width: 100%; max-width: 360px; background: var(--bg-panel);
+      border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .back-btn { display: none; }
+    @media (max-width: 768px) {
+      .back-btn { display: inline-block; }
+      .chat-pane {
+        position: fixed; inset: 0; transform: translateX(100%);
+        transition: transform 0.2s ease; z-index: 20;
+      }
+      #app-screen.chat-open .chat-pane { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="auth-screen">
+    <div class="auth-card">
+      <div class="brand-row">
+        <div class="brand-logo">W</div>
+        <div>
+          <div class="brand-title">Woave</div>
+          <div class="brand-sub">Email kodu ilə daxil ol</div>
+        </div>
+      </div>
+      <div id="step-email">
+        <label class="field-label" for="auth-email">Email ünvanı</label>
+        <input id="auth-email" class="input-dark" type="email" placeholder="ad@gmail.com" />
+        <button id="btn-send-code" class="btn-primary">Kod göndər</button>
+      </div>
+      <div id="step-code" style="display:none;">
+        <label class="field-label" for="auth-code">6 rəqəmli kod</label>
+        <input id="auth-code" class="input-dark" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+        <button id="btn-verify-code" class="btn-primary">Daxil ol</button>
+        <button id="btn-back-email" class="btn-ghost" style="width:100%;margin-top:8px;">Emaili dəyiş</button>
+      </div>
+      <div id="dev-code-box" class="dev-box"></div>
+      <div id="auth-err" class="err-box"></div>
+    </div>
+  </div>
+
+  <div id="app-screen">
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="top-bar">
+          <div class="me-chip" id="open-profile-btn">
+            <div class="avatar" id="my-avatar">M</div>
+            <div class="me-name" id="my-name">İstifadəçi</div>
+          </div>
+          <button class="btn-ghost" id="logout-btn">Çıxış</button>
+        </div>
+        <div class="new-room-bar">
+          <input id="new-room-input" type="text" placeholder="Yeni otaq adı..." maxlength="40" />
+          <button id="create-room-btn">+ Yarat</button>
+        </div>
+        <div class="room-list" id="room-list"></div>
+      </aside>
+
+      <section class="chat-pane">
+        <div class="top-bar">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <button class="icon-btn back-btn" id="back-to-rooms">←</button>
+            <div>
+              <div class="chat-room-name" id="active-room-name">Otaq seç</div>
+              <div class="chat-status" id="typing-status"></div>
+            </div>
+          </div>
+          <div>
+            <button class="icon-btn" id="audio-call-btn">📞</button>
+            <button class="icon-btn" id="video-call-btn">🎥</button>
+          </div>
+        </div>
+        <div id="messages"></div>
+        <form class="composer" id="message-form">
+          <input type="file" id="file-input" style="display:none;" />
+          <button type="button" class="icon-btn" id="attach-btn">📎</button>
+          <input id="msg-input" type="text" placeholder="Mesaj yaz..." autocomplete="off" />
+          <button id="send-btn" type="submit">➤</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="profile-modal">
+    <div class="modal-card">
+      <div style="font-size:17px;font-weight:700;">Profil ayarları</div>
+      <label class="field-label" for="profile-name">Ad</label>
+      <input id="profile-name" class="input-dark" type="text" maxlength="30" />
+      <label class="field-label" for="profile-color">Rəng</label>
+      <input id="profile-color" class="input-dark" type="color" style="height:42px;padding:4px;" />
+      <div class="modal-actions">
+        <button class="btn-ghost" id="close-profile-btn">Bağla</button>
+        <button class="btn-primary" id="save-profile-btn" style="width:auto;margin-top:0;">Yadda saxla</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const TOKEN_KEY = 'woave_token', USER_KEY = 'woave_user';
+    let token = localStorage.getItem(TOKEN_KEY) || '';
+    let me = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+    let socket = null, rooms = [], activeRoom = null, pendingEmail = '', typingTimer = null;
+    let pc = null, localStream = null, remotePeerId = null;
+
+    const authScreen = document.getElementById('auth-screen');
+    const appScreen = document.getElementById('app-screen');
+    const authEmail = document.getElementById('auth-email');
+    const authCode = document.getElementById('auth-code');
+    const stepEmail = document.getElementById('step-email');
+    const stepCode = document.getElementById('step-code');
+    const devCodeBox = document.getElementById('dev-code-box');
+    const authErr = document.getElementById('auth-err');
+    const myAvatar = document.getElementById('my-avatar');
+    const myName = document.getElementById('my-name');
+    const roomListEl = document.getElementById('room-list');
+    const activeRoomName = document.getElementById('active-room-name');
+    const typingStatus = document.getElementById('typing-status');
+    const messagesEl = document.getElementById('messages');
+    const messageForm = document.getElementById('message-form');
+    const msgInput = document.getElementById('msg-input');
+    const fileInput = document.getElementById('file-input');
+
+    function api(url, opts = {}) {
+      return fetch(url, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: token } : {}),
+          ...(opts.headers || {})
+        }
+      }).then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Xəta baş verdi');
+        return d;
+      });
     }
 
-    .brand-title {
-      font-size: 21px;
-      font-weight: 700;
+    function renderMe() {
+      if (!me) return;
+      myName.textContent = me.name || me.email;
+      myAvatar.textContent = (me.name || me.email || 'W')[0].toUpperCase();
+      myAvatar.style.background = me.color || '#00a884';
     }
 
-    .brand-sub {
-      font-size: 12.5px;
-      color: var(--muted);
+    function formatTime(t) {
+      return (t ? new Date(t) : new Date()).toTimeString().slice(0, 5);
     }
 
-    .field-label {
-      display: block;
-      font-size: 12.5px;
-      color: var(--muted);
-      margin-bottom: 6px;
-      margin-top: 12px;
+    function mediaUrl(url) {
+      if (!url) return '';
+      return url.startsWith('/api/media/') && token
+        ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token)
+        : url;
     }
 
-    .input-dark
+    function appendMessage(m) {
+      if (!activeRoom || String(m.roomId) !== String(activeRoom.id)) return;
+      const mine = me && m.email === me.email;
+      const div = document.createElement('div');
+      div.className = 'bubble ' + (mine ? 'out' : 'in');
+
+      if (!mine) {
+        const s = document.createElement('div');
+        s.className = 'sender';
+        s.textContent = m.user || m.email;
+        s.style.color = m.color || '#00a884';
+        div.appendChild(s);
+      }
+
+      const src = mediaUrl(m.content);
+      if (m.type === 'image') {
+        const img = document.createElement('img');
+        img.className = 'msg-media-img'; img.src = src; div.appendChild(img);
+      } else if (m.type === 'video') {
+        const v = document.createElement('video');
+        v.className = 'msg-media-video'; v.src = src; v.controls = true; div.appendChild(v);
+      } else if (m.type === 'audio') {
+        const a = document.createElement('audio');
+        a.className = 'msg-media-audio'; a.src = src; a.controls = true; div.appendChild(a);
+      } else if (m.type === 'file') {
+        const lnk = document.createElement('a');
+        lnk.className = 'msg-file-link'; lnk.href = src; lnk.download = m.fileName || 'fayl';
+        lnk.textContent = '📎 ' + (m.fileName || 'Fayl'); div.appendChild(lnk);
+      } else {
+        const txt = document.createElement('div');
+        txt.className = 'msg-text'; txt.textContent = m.content; div.appendChild(txt);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta'; meta.textContent = formatTime(m.time);
+      div.appendChild(meta);
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function renderRooms() {
+      roomListEl.innerHTML = '';
+      rooms.forEach((r) => {
+        const item = document.createElement('div');
+        item.className = 'room-item' + (activeRoom && String(activeRoom.id) === String(r.id) ? ' active' : '');
+        const b = document.createElement('div');
+        b.className = 'room-badge'; b.textContent = (r.name || 'O')[0].toUpperCase();
+        const info = document.createElement('div');
+        info.innerHTML = `<div class="room-title">${r.name}</div><div class="room-sub">${r.isGroup ? 'Qrup otağı' : 'Söhbət'}</div>`;
+        item.append(b, info);
+        item.onclick = () => selectRoom(r);
+        roomListEl.appendChild(item);
+      });
+    }
+
+    async function selectRoom(room) {
+      activeRoom = room;
+      activeRoomName.textContent = room.name;
+      typingStatus.textContent = '';
+      renderRooms();
+      appScreen.classList.add('chat-open');
+      if (socket) socket.emit('joinRoom', room.id);
+      messagesEl.innerHTML = '';
+      try {
+        const msgs = await api('/api/messages/' + room.id);
+        msgs.forEach((m) => appendMessage({ ...m, roomId: room.id }));
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadRooms() {
+      rooms = await api('/api/rooms');
+      renderRooms();
+      if (!activeRoom && rooms.length) {
+        await selectRoom(rooms.find((r) => r.name === 'Woave Community') || rooms[0]);
+      }
+    }
+
+    function connectSocket() {
+      if (socket) socket.disconnect();
+      socket = io({ auth: { token } });
+      socket.on('connect', () => { if (activeRoom) socket.emit('joinRoom', activeRoom.id); });
+      socket.on('chat message', appendMessage);
+      socket.on('typing', (d) => {
+        if (activeRoom && String(d.roomId) === String(activeRoom.id) && d.user !== me?.name) {
+          typingStatus.textContent = d.user + ' yazır...';
+          clearTimeout(typingTimer);
+          typingTimer = setTimeout(() => { typingStatus.textContent = ''; }, 1600);
+        }
+      });
+      socket.on('call signal', async (sig) => {
+        if (!activeRoom || String(sig.room) !== String(activeRoom.id)) return;
+        remotePeerId = sig.from;
+        if (sig.kind === 'offer') {
+          if (!confirm((sig.video ? 'Görüntülü' : 'Səsli') + ' zəng gəlir. Cavab verilsin?')) return;
+          await ensurePeer(sig.video);
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          socket.emit('call signal', { room: activeRoom.id, to: sig.from, kind: 'answer', video: sig.video, payload: ans });
+        } else if (sig.kind === 'answer' && pc) {
+          await pc.setRemoteDescription(new RTCSessionDescription(sig.payload));
+        } else if (sig.kind === 'ice' && pc && sig.payload) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(sig.payload)); } catch (_) {}
+        } else if (sig.kind === 'end') closeCall();
+      });
+    }
+
+    async function ensurePeer(video) {
+      if (pc) return;
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!video });
+      pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+      pc.onicecandidate = (e) => {
+        if (e.candidate && remotePeerId && activeRoom) {
+          socket.emit('call signal', { room: activeRoom.id, to: remotePeerId, kind: 'ice', payload: e.candidate });
+        }
+      };
+    }
+
+    async function startCall(video) {
+      if (!activeRoom || !socket) return;
+      try {
+        await ensurePeer(video);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('call signal', { room: activeRoom.id, kind: 'offer', video, payload: offer });
+        alert((video ? 'Görüntülü' : 'Səsli') + ' zəng göndərildi.');
+      } catch (e) { alert('İcazə verilmədi: ' + e.message); }
+    }
+
+    function closeCall() {
+      if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+      if (pc) { pc.close(); pc = null; }
+      remotePeerId = null;
+    }
+
+    document.getElementById('btn-send-code').onclick = async () => {
+      authErr.textContent = ''; devCodeBox.style.display = 'none';
+      const email = authEmail.value.trim();
+      if (!email) return (authErr.textContent = 'Email yaz');
+      try {
+        const res = await api('/api/request-code', { method: 'POST', body: JSON.stringify({ email }) });
+        pendingEmail = email;
+        stepEmail.style.display = 'none'; stepCode.style.display = 'block';
+        const code = res.devCode || res.code;
+        if (code) {
+          authCode.value = code;
+          devCodeBox.style.display = 'block';
+          devCodeBox.textContent = 'Sistem kodu: ' + code;
+        }
+      } catch (e) { authErr.textContent = e.message; }
+    };
+
+    document.getElementById('btn-verify-code').onclick = async () => {
+      authErr.textContent = '';
+      const code = authCode.value.trim();
+      if (!code) return (authErr.textContent = 'Kodu yaz');
+      try {
+        const res = await api('/api/verify-code', { method: 'POST', body: JSON.stringify({ email: pendingEmail, code }) });
+        token = res.token; me = res.user;
+        localStorage.setItem(TOKEN_KEY, token); localStorage.setItem(USER_KEY, JSON.stringify(me));
+        await enterApp();
+      } catch (e) { authErr.textContent = e.message; }
+    };
+
+    document.getElementById('btn-back-email').onclick = () => {
+      stepCode.style.display = 'none'; stepEmail.style.display = 'block'; authErr.textContent = '';
+    };
+
+    document.getElementById('logout-btn').onclick = () => {
+      localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY);
+      token = ''; me = null; if (socket) socket.disconnect();
+      appScreen.style.display = 'none'; authScreen.style.display = 'flex';
+    };
+
+    document.getElementById('create-room-btn').onclick = async () => {
+      const inp = document.getElementById('new-room-input');
+      const name = inp.value.trim();
+      if (!name) return;
+      try {
+        const res = await api('/api/rooms', { method: 'POST', body: JSON.stringify({ name }) });
+        inp.value = ''; await loadRooms();
+        const created = rooms.find((r) => String(r.id) === String(res.room.id));
+        if (created) await selectRoom(created);
+      } catch (e) { alert(e.message); }
+    };
+
+    messageForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = msgInput.value.trim();
+      if (!text || !activeRoom || !socket) return;
+      socket.emit('chat message', { roomId: activeRoom.id, type: 'text', content: text });
+      msgInput.value = '';
+    });
+
+    msgInput.addEventListener('input', () => {
+      if (activeRoom && socket) socket.emit('typing', activeRoom.id);
+    });
+
+    document.getElementById('attach-btn').onclick = () => fileInput.click();
+    fileInput.onchange = () => {
+      const file = fileInput.files[0];
+      if (!file || !activeRoom || !socket) return;
+      if (file.size > 15 * 1024 * 1024) { alert('Fayl 15 MB-dan böyük olmamalıdır'); fileInput.value = ''; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        let type = 'file';
+        if (file.type.startsWith('image/')) type = 'image';
+        else if (file.type.startsWith('video/')) type = 'video';
+        else if (file.type.startsWith('audio/')) type = 'audio';
+        socket.emit('chat message', { roomId: activeRoom.id, type, content: reader.result, fileName: file.name });
+        fileInput.value = '';
+      };
+      reader.readAsDataURL(file);
+    };
+
+    document.getElementById('back-to-rooms').onclick = () => appScreen.classList.remove('chat-open');
+    document.getElementById('audio-call-btn').onclick = () => startCall(false);
+    document.getElementById('video-call-btn').onclick = () => startCall(true);
+
+    const profileModal = document.getElementById('profile-modal');
+    document.getElementById('open-profile-btn').onclick = () => {
+      document.getElementById('profile-name').value = me?.name || '';
+      document.getElementById('profile-color').value = me?.color || '#00a884';
+      profileModal.style.display = 'flex';
+    };
+    document.getElementById('close-profile-btn').onclick = () => { profileModal.style.display = 'none'; };
+    document.getElementById('save-profile-btn').onclick = async () => {
+      const name = document.getElementById('profile-name').value.trim();
+      const color = document.getElementById('profile-color').value;
+      try {
+        const res = await api('/api/profile', { method: 'POST', body: JSON.stringify({ name, color }) });
+        me = res.user; localStorage.setItem(USER_KEY, JSON.stringify(me));
+        renderMe(); profileModal.style.display = 'none';
+      } catch (e) { alert(e.message); }
+    };
+
+    async function enterApp() {
+      authScreen.style.display = 'none';
+      appScreen.style.display = 'block';
+      renderMe(); connectSocket(); await loadRooms();
+    }
+
+    if (token && me) {
+      enterApp().catch(() => { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); });
+    }
+  </script>
+</body>
+</html>
