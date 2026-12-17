@@ -2,116 +2,779 @@
 <html lang="az">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Söhbət</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Woave — Söhbət</title>
+  <script src="/socket.io/socket.io.js"></script>
   <style>
-    * { box-sizing: border-box; }
-    body {
+    :root {
+      --bg-app: #0b141a;
+      --bg-panel: #111b21;
+      --bg-header: #202c33;
+      --bg-input: #2a3942;
+      --bg-chat: #0b141a;
+      --msg-in: #202c33;
+      --msg-out: #005c4b;
+      --accent: #00a884;
+      --accent-hover: #06cf9c;
+      --text: #e9edef;
+      --muted: #8696a0;
+      --border: rgba(134, 150, 160, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
       margin: 0;
-      font-family: Arial, sans-serif;
-      background: #ece5dd;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background: var(--bg-app);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    /* AUTH SCREEN */
+    #auth-screen {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #132833 0%, #0b141a 70%);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px 22px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--accent), #02735c);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 20px;
+      color: #fff;
+    }
+
+    .brand-title {
+      font-size: 21px;
+      font-weight: 700;
+    }
+
+    .brand-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      margin-top: 12px;
+    }
+
+    .input-dark {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .input-dark:focus {
+      border-color: var(--accent);
+    }
+
+    .btn-primary {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #06211a;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .dev-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(0, 168, 132, 0.14);
+      border: 1px solid rgba(0, 168, 132, 0.35);
+      font-size: 13px;
+      color: #7ef9dc;
+      display: none;
+    }
+
+    .err-box {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #ff6b6b;
+      min-height: 18px;
+    }
+
+    /* APP LAYOUT */
+    #app-screen {
+      display: none;
+      height: 100%;
+      width: 100%;
+      position: relative;
+    }
+
+    .layout {
+      display: flex;
+      height: 100%;
+      width: 100%;
+    }
+
+    /* SIDEBAR (ROOMS) */
+    .sidebar {
+      width: 100%;
+      max-width: 360px;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      height: 100vh;
+      height: 100%;
+      flex-shrink: 0;
     }
-    header {
-      background: #075e54;
-      color: #fff;
-      padding: 14px 16px;
-      font-size: 18px;
-      font-weight: bold;
+
+    .top-bar {
+      height: 60px;
+      background: var(--bg-header);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
     }
+
+    .me-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      color: #071318;
+      flex-shrink: 0;
+    }
+
+    .me-name {
+      font-size: 14.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .new-room-bar {
+      padding: 10px 12px;
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .new-room-bar input {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+    }
+
+    .new-room-bar button {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #06211a;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .room-list {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .room-item {
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(134, 150, 160, 0.08);
+    }
+
+    .room-item:hover, .room-item.active {
+      background: var(--bg-header);
+    }
+
+    .room-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #2a3942;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .room-title {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .room-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* CHAT PANE */
+    .chat-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      background: var(--bg-chat);
+      min-width: 0;
+    }
+
+    .chat-header-info {
+      min-width: 0;
+    }
+
+    .chat-room-name {
+      font-size: 15.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chat-status {
+      font-size: 12px;
+      color: var(--accent);
+      min-height: 15px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 17px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
     #messages {
       flex: 1;
       overflow-y: auto;
-      padding: 14px;
+      padding: 14px 12px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-    }
-    .msg {
-      background: #ffffff;
-      padding: 10px 12px;
-      border-radius: 10px;
-      max-width: 82%;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.12);
-      word-break: break-word;
-    }
-    .time {
-      display: block;
-      font-size: 11px;
-      color: #6b7280;
-      margin-top: 4px;
-      text-align: right;
-    }
-    #chat-form {
-      display: flex;
       gap: 8px;
-      padding: 10px;
-      background: #f0f2f5;
-      border-top: 1px solid #d1d5db;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+      background-size: 18px 18px;
     }
+
+    .bubble {
+      max-width: 80%;
+      padding: 8px 11px 6px;
+      border-radius: 12px;
+      position: relative;
+      word-break: break-word;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    .bubble.in {
+      align-self: flex-start;
+      background: var(--msg-in);
+      border-top-left-radius: 3px;
+    }
+
+    .bubble.out {
+      align-self: flex-end;
+      background: var(--msg-out);
+      border-top-right-radius: 3px;
+    }
+
+    .sender {
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .msg-text {
+      font-size: 14.5px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+
+    .msg-media-img {
+      max-width: 240px;
+      max-height: 280px;
+      border-radius: 8px;
+      display: block;
+      margin-top: 4px;
+    }
+
+    .msg-media-video, .msg-media-audio {
+      max-width: 250px;
+      margin-top: 4px;
+    }
+
+    .msg-file-link {
+      display: inline-block;
+      margin-top: 4px;
+      color: #7ef9dc;
+      font-size: 13.5px;
+      text-decoration: underline;
+    }
+
+    .msg-meta {
+      display: flex;
+      justify-content: flex-end;
+      font-size: 10.5px;
+      color: rgba(233, 237, 239, 0.68);
+      margin-top: 4px;
+    }
+
+    .composer {
+      padding: 8px 10px;
+      background: var(--bg-header);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     #msg-input {
       flex: 1;
-      padding: 11px 14px;
-      border: 1px solid #cbd5e1;
+      padding: 10px 14px;
       border-radius: 20px;
+      border: none;
+      background: var(--bg-input);
+      color: var(--text);
       font-size: 15px;
       outline: none;
-      background: #fff;
     }
+
     #send-btn {
-      padding: 11px 18px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
       border: none;
-      border-radius: 20px;
-      background: #008069;
-      color: #fff;
-      font-size: 15px;
-      font-weight: bold;
+      background: var(--accent);
+      color: #06211a;
+      font-size: 18px;
+      font-weight: 700;
       cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.68);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 40;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    /* MOBILE NAVIGATION */
+    .back-btn {
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      .back-btn {
+        display: grid;
+      }
+      .sidebar {
+        max-width: 100%;
+      }
+      .chat-pane {
+        position: fixed;
+        inset: 0;
+        transform: translateX(100%);
+        transition: transform 0.2s ease;
+        z-index: 20;
+      }
+      #app-screen.chat-open .chat-pane {
+        transform: translateX(0);
+      }
     }
   </style>
 </head>
 <body>
-  <header>Söhbət</header>
-  <div id="messages"></div>
-  <form id="chat-form">
-    <input id="msg-input" type="text" placeholder="Mesaj yaz..." autocomplete="off" required />
-    <button id="send-btn" type="submit">Göndər</button>
-  </form>
+  <!-- LOGIN -->
+  <div id="auth-screen">
+    <div class="auth-card">
+      <div class="brand-row">
+        <div class="brand-logo">W</div>
+        <div>
+          <div class="brand-title">Woave</div>
+          <div class="brand-sub">Email kodu ilə daxil ol</div>
+        </div>
+      </div>
+
+      <div id="step-email">
+        <label class="field-label" for="auth-email">Email ünvanı</label>
+        <input id="auth-email" class="input-dark" type="email" placeholder="ad@gmail.com" autocomplete="email" />
+        <button id="btn-send-code" class="btn-primary">Kod göndər</button>
+      </div>
+
+      <div id="step-code" style="display:none;">
+        <label class="field-label" for="auth-code">6 rəqəmli kod</label>
+        <input id="auth-code" class="input-dark" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+        <button id="btn-verify-code" class="btn-primary">Daxil ol</button>
+        <button id="btn-back-email" class="btn-ghost" style="width:100%;margin-top:8px;">Emaili dəyiş</button>
+      </div>
+
+      <div id="dev-code-box" class="dev-box"></div>
+      <div id="auth-err" class="err-box"></div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app-screen">
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="top-bar">
+          <div class="me-chip" id="open-profile-btn" title="Profili dəyiş">
+            <div class="avatar" id="my-avatar">M</div>
+            <div class="me-name" id="my-name">İstifadəçi</div>
+          </div>
+          <button class="btn-ghost" id="logout-btn">Çıxış</button>
+        </div>
+
+        <div class="new-room-bar">
+          <input id="new-room-input" type="text" placeholder="Yeni otaq adı..." maxlength="40" />
+          <button id="create-room-btn">+ Yarat</button>
+        </div>
+
+        <div class="room-list" id="room-list"></div>
+      </aside>
+
+      <section class="chat-pane">
+        <div class="top-bar">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <button class="icon-btn back-btn" id="back-to-rooms">←</button>
+            <div class="chat-header-info">
+              <div class="chat-room-name" id="active-room-name">Otaq seç</div>
+              <div class="chat-status" id="typing-status"></div>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button class="icon-btn" id="audio-call-btn" title="Səsli zəng">📞</button>
+            <button class="icon-btn" id="video-call-btn" title="Görüntülü zəng">🎥</button>
+          </div>
+        </div>
+
+        <div id="messages"></div>
+
+        <form class="composer" id="message-form">
+          <input type="file" id="file-input" style="display:none;" />
+          <button type="button" class="icon-btn" id="attach-btn" title="Fayl / şəkil">📎</button>
+          <input id="msg-input" type="text" placeholder="Mesaj yaz..." autocomplete="off" />
+          <button id="send-btn" type="submit">➤</button>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <!-- PROFILE MODAL -->
+  <div class="modal-backdrop" id="profile-modal">
+    <div class="modal-card">
+      <div style="font-size:17px;font-weight:700;">Profil ayarları</div>
+      <label class="field-label" for="profile-name">Ad</label>
+      <input id="profile-name" class="input-dark" type="text" maxlength="30" />
+      <label class="field-label" for="profile-color">Rəng</label>
+      <input id="profile-color" class="input-dark" type="color" style="height:44px;padding:4px;" />
+      <div class="modal-actions">
+        <button class="btn-ghost" id="close-profile-btn">Bağla</button>
+        <button class="btn-primary" id="save-profile-btn" style="width:auto;margin-top:0;">Yadda saxla</button>
+      </div>
+    </div>
+  </div>
 
   <script>
-    const messagesEl = document.getElementById("messages");
-    const formEl = document.getElementById("chat-form");
-    const inputEl = document.getElementById("msg-input");
+    const TOKEN_KEY = 'woave_token';
+    const USER_KEY = 'woave_user';
 
-    function getTimeNow() {
-      const now = new Date();
-      return now.toTimeString().slice(0, 5);
+    let token = localStorage.getItem(TOKEN_KEY) || '';
+    let me = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+    let socket = null;
+    let rooms = [];
+    let activeRoom = null;
+    let pendingEmail = '';
+    let typingTimer = null;
+
+    // WebRTC state
+    let pc = null;
+    let localStream = null;
+    let remotePeerId = null;
+
+    const authScreen = document.getElementById('auth-screen');
+    const appScreen = document.getElementById('app-screen');
+    const authEmail = document.getElementById('auth-email');
+    const authCode = document.getElementById('auth-code');
+    const stepEmail = document.getElementById('step-email');
+    const stepCode = document.getElementById('step-code');
+    const devCodeBox = document.getElementById('dev-code-box');
+    const authErr = document.getElementById('auth-err');
+
+    const myAvatar = document.getElementById('my-avatar');
+    const myName = document.getElementById('my-name');
+    const roomListEl = document.getElementById('room-list');
+    const activeRoomName = document.getElementById('active-room-name');
+    const typingStatus = document.getElementById('typing-status');
+    const messagesEl = document.getElementById('messages');
+    const messageForm = document.getElementById('message-form');
+    const msgInput = document.getElementById('msg-input');
+    const fileInput = document.getElementById('file-input');
+
+    function api(url, opts = {}) {
+      return fetch(url, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: token } : {}),
+          ...(opts.headers || {})
+        }
+      }).then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || 'Xəta baş verdi');
+        return data;
+      });
     }
 
-    function addMessage(text) {
-      const div = document.createElement("div");
-      div.className = "msg";
-      div.textContent = text;
+    function renderMe() {
+      if (!me) return;
+      myName.textContent = me.name || me.email;
+      myAvatar.textContent = (me.name || me.email || 'W')[0].toUpperCase();
+      myAvatar.style.background = me.color || '#00a884';
+    }
 
-      const span = document.createElement("span");
-      span.className = "time";
-      span.textContent = getTimeNow();
+    function formatTime(t) {
+      const d = t ? new Date(t) : new Date();
+      return d.toTimeString().slice(0, 5);
+    }
 
-      div.appendChild(span);
+    function mediaUrl(url) {
+      if (!url) return '';
+      if (url.startsWith('/api/media/') && token) {
+        return url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
+      }
+      return url;
+    }
+
+    function appendMessage(m) {
+      if (!activeRoom || String(m.roomId) !== String(activeRoom.id)) return;
+      const isMine = me && m.email === me.email;
+      const div = document.createElement('div');
+      div.className = 'bubble ' + (isMine ? 'out' : 'in');
+
+      if (!isMine) {
+        const sender = document.createElement('div');
+        sender.className = 'sender';
+        sender.textContent = m.user || m.email;
+        sender.style.color = m.color || '#00a884';
+        div.appendChild(sender);
+      }
+
+      const src = mediaUrl(m.content);
+      if (m.type === 'image') {
+        const img = document.createElement('img');
+        img.className = 'msg-media-img';
+        img.src = src;
+        img.alt = m.fileName || 'şəkil';
+        div.appendChild(img);
+      } else if (m.type === 'video') {
+        const vid = document.createElement('video');
+        vid.className = 'msg-media-video';
+        vid.src = src;
+        vid.controls = true;
+        div.appendChild(vid);
+      } else if (m.type === 'audio') {
+        const aud = document.createElement('audio');
+        aud.className = 'msg-media-audio';
+        aud.src = src;
+        aud.controls = true;
+        div.appendChild(aud);
+      } else if (m.type === 'file') {
+        const a = document.createElement('a');
+        a.className = 'msg-file-link';
+        a.href = src;
+        a.download = m.fileName || 'fayl';
+        a.textContent = '📎 ' + (m.fileName || 'Faylı yüklə');
+        div.appendChild(a);
+      } else {
+        const txt = document.createElement('div');
+        txt.className = 'msg-text';
+        txt.textContent = m.content;
+        div.appendChild(txt);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.textContent = formatTime(m.time);
+      div.appendChild(meta);
+
       messagesEl.appendChild(div);
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
-    formEl.addEventListener("submit", function (e) {
-      e.preventDefault();
-      const val = inputEl.value.trim();
-      if (!val) return;
-      addMessage(val);
-      inputEl.value = "";
-      inputEl.focus();
-    });
-  </script>
-</body>
-</html>
+    function renderRooms() {
+      roomListEl.innerHTML = '';
+      rooms.forEach((r) => {
+        const item = document.createElement('div');
+        item.className = 'room-item' + (activeRoom && String(activeRoom.id) === String(r.id) ? ' active' : '');
+
+        const badge = document.createElement('div');
+        badge.className = 'room-badge';
+        badge.textContent = (r.name || 'O')[0].toUpperCase();
+
+        const info = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'room-title';
+        title.textContent = r.name;
+
+        const sub = document.createElement('div');
+        sub.className = 'room-sub';
+        sub.textContent = r.isGroup ? 'Qrup otağı' : 'Söhbət';
+
+        info.appendChild(title);
+        info.appendChild(sub);
+        item.appendChild(badge);
+        item.appendChild(info);
+
+        item.onclick = () => selectRoom(r);
+        roomListEl.appendChild(item);
+      });
+    }
+
+    async function selectRoom(room) {
+      activeRoom = room;
+      activeRoomName.textContent = room.name;
+      typingStatus.textContent = '';
+      renderRooms();
+      appScreen.classList.add('chat-open');
+
+      if (socket) {
+        socket.emit('joinRoom', room.id);
+      }
+
+      messagesEl.innerHTML = '';
+      try {
+        const msgs = await api('/api/messages/' + room.id);
+        msgs.forEach((m) => appendMessage({ ...m, roomId: room.id }));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function loadRooms() {
+      rooms = await api('/api/rooms');
+      renderRooms();
+      if (!activeRoom && rooms.length) {
+        const
